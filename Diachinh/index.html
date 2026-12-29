@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Nhận dạng thông tin thửa đất từ bản đồ địa chính PDF và xuất bảng Excel." />
+    <title>Trích xuất dữ liệu bản đồ địa chính</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="vendor/tesseract.min.js"></script>
+    <script type="module">
+      import * as pdf from "./vendor/pdf.min.mjs";
+      window.pdfjsLib = pdf;
+      pdf.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdf.worker.min.mjs", import.meta.url).href;
+      await import("./app.js");
+    </script>
+  </head>
+  <body>
+    <header class="app-header">
+      <div class="container header-inner">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" width="28" height="28" fill="none">
+            <path d="M7 13 20 7l12 6 9-4v27l-9 4-12-6-13 6V13Z" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" />
+            <path d="M20 7v27M32 13v27M7 24l13-7 12 5 9-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+          </svg>
+        </div>
+        <div class="header-title">
+          <p class="eyebrow">CÔNG CỤ HỖ TRỢ ĐỊA CHÍNH</p>
+          <h1>Trích xuất dữ liệu bản đồ địa chính</h1>
+          <p>Đọc PDF · Nhận diện thửa đất · Hiệu chỉnh · Xuất Excel</p>
+        </div>
+        <span class="version-pill">BẢN THỬ NGHIỆM 1.0</span>
+      </div>
+    </header>
+
+    <main class="container main-content">
+      <div class="notice" role="note">
+        <span class="notice-icon" aria-hidden="true">i</span>
+        <div><strong>Lưu ý về độ chính xác:</strong> Bản đồ có chữ rất nhỏ, xoay hướng hoặc chồng lấn có thể khiến OCR nhận dạng sai. Cần đối chiếu từng dòng với bản đồ trước khi dùng cho hồ sơ địa chính hoặc bồi thường GPMB.</div>
+      </div>
+
+      <div class="workspace">
+        <section class="panel control-panel" aria-labelledby="controlsTitle">
+          <div class="panel-heading">
+            <span class="step-number">01</span>
+            <div><h2 id="controlsTitle">Nạp bản đồ</h2><p>Chọn file PDF cần trích xuất</p></div>
+          </div>
+
+          <div id="dropZone" class="drop-zone" role="button" tabindex="0" aria-label="Chọn hoặc kéo thả bản đồ PDF">
+            <input id="pdfFile" class="visually-hidden" type="file" accept="application/pdf,.pdf" />
+            <div class="file-icon" aria-hidden="true">PDF</div>
+            <strong>Nhấn để chọn file PDF</strong>
+            <span>hoặc kéo và thả bản đồ vào đây</span>
+            <small id="fileMeta">Chưa có file được chọn</small>
+          </div>
+
+          <div class="field-grid">
+            <label class="field">
+              <span>Trang PDF</span>
+              <select id="pageSelect" disabled><option value="1">Chọn file trước</option></select>
+            </label>
+            <label class="field">
+              <span>Tờ bản đồ số <em>(nếu biết)</em></span>
+              <input id="sheetNumber" type="text" placeholder="Để trống nếu chưa rõ" autocomplete="off" />
+            </label>
+          </div>
+
+          <fieldset class="scan-options">
+            <legend>Phạm vi nhận dạng</legend>
+            <label class="radio-line"><input type="radio" name="scanMode" value="full" checked /><span>Toàn bộ trang PDF</span></label>
+            <label class="radio-line"><input type="radio" name="scanMode" value="region" /><span>Chỉ vùng đã khoanh trên bản đồ</span></label>
+            <label class="checkbox-line"><input id="useVietnamese" type="checkbox" checked /><span>Ưu tiên OCR tiếng Việt (cần Internet). Nếu không tải được, dùng tiếng Anh có sẵn.</span></label>
+            <label class="checkbox-line"><input id="appendRows" type="checkbox" checked /><span>Giữ các dòng đã trích xuất khi quét thêm vùng</span></label>
+          </fieldset>
+
+          <button id="scanBtn" class="button button-primary" type="button" disabled>
+            <span class="button-icon" aria-hidden="true">↗</span> Xuất dữ liệu
+          </button>
+
+          <div id="progressPanel" class="progress-panel" hidden>
+            <div class="progress-top"><span id="progressText">Đang chuẩn bị…</span><span id="progressPercent">0%</span></div>
+            <div class="progress-track"><div id="progressBar" class="progress-fill"></div></div>
+            <p>Với bản đồ nhiều thửa và chữ nhỏ, việc nhận dạng có thể mất vài phút.</p>
+          </div>
+
+          <div id="statusMessage" class="status-message" role="status" aria-live="polite">Hãy tải lên một bản đồ địa chính PDF để bắt đầu.</div>
+
+          <details class="help-details">
+            <summary>Hai kiểu ký hiệu thửa được hỗ trợ</summary>
+            <div class="format-example"><strong>Kiểu phân tầng:</strong> CLN | 56 ở trên, 320,6 ở dưới</div>
+            <div class="format-example"><strong>Kiểu cùng dòng:</strong> LUC 130/237,5</div>
+            <p>Loại đất kết hợp như ODT+CLN cũng được giữ nguyên khi nhận dạng được.</p>
+          </details>
+        </section>
+
+        <section class="panel preview-panel" aria-labelledby="previewTitle">
+          <div class="panel-heading panel-heading-row">
+            <div class="panel-heading-label">
+              <span class="step-number">02</span>
+              <div><h2 id="previewTitle">Xem và khoanh vùng bản đồ</h2><p>Kéo chuột để chọn một vùng cần quét kỹ</p></div>
+            </div>
+            <div class="zoom-controls" aria-label="Điều chỉnh độ phóng đại">
+              <button id="zoomOut" type="button" title="Thu nhỏ" disabled>−</button>
+              <span id="zoomValue">100%</span>
+              <button id="zoomIn" type="button" title="Phóng to" disabled>+</button>
+              <button id="resetSelection" class="reset-select" type="button" title="Bỏ vùng đã khoanh" disabled>✕</button>
+            </div>
+          </div>
+          <div id="viewer" class="viewer">
+            <div id="emptyPreview" class="empty-preview">
+              <div class="empty-preview-art" aria-hidden="true">
+                <span class="parcel p-one"></span><span class="parcel p-two"></span><span class="parcel p-three"></span><span class="parcel p-four"></span>
+              </div>
+              <strong>Bản đồ sẽ xuất hiện tại đây</strong>
+              <p>Sau khi chọn PDF, anh có thể phóng to và khoanh các khu vực có nhiều thửa đất.</p>
+            </div>
+            <div id="canvasHost" class="canvas-host" hidden>
+              <canvas id="pdfCanvas" aria-label="Bản đồ PDF"></canvas>
+              <div id="selectionRect" class="selection-rect" hidden></div>
+            </div>
+          </div>
+          <div class="viewer-footer"><span id="regionInfo">Chưa chọn vùng</span><span>OCR thực hiện trong trình duyệt, không gửi nội dung PDF lên máy chủ.</span></div>
+        </section>
+      </div>
+
+      <section class="panel results-panel" aria-labelledby="resultsTitle">
+        <div class="results-top">
+          <div class="panel-heading">
+            <span class="step-number">03</span>
+            <div><h2 id="resultsTitle">Bảng dữ liệu thửa đất</h2><p id="recordSummary">Chưa có dữ liệu. Sau khi nhận dạng, anh có thể sửa trực tiếp từng ô.</p></div>
+          </div>
+          <div class="results-actions">
+            <button id="addRow" class="button button-muted" type="button">+ Thêm dòng</button>
+            <button id="downloadCsv" class="button button-outline" type="button" disabled>Tải CSV</button>
+            <button id="downloadExcel" class="button button-success" type="button" disabled>Tải Excel (.xlsx)</button>
+          </div>
+        </div>
+        <div class="table-scroller">
+          <table id="resultTable">
+            <thead><tr>
+              <th scope="col">STT</th>
+              <th scope="col">Tờ bản đồ số</th>
+              <th scope="col">Thửa đất số</th>
+              <th scope="col">Người sử dụng</th>
+              <th scope="col">Diện tích (m²)</th>
+              <th scope="col">Loại đất</th>
+              <th scope="col" class="action-column">Thao tác</th>
+            </tr></thead>
+            <tbody id="tableBody"><tr class="placeholder-row"><td colspan="7">Chưa có dữ liệu thửa đất. Hãy chọn PDF và nhấn “Xuất dữ liệu”.</td></tr></tbody>
+          </table>
+        </div>
+        <div class="results-footer">
+          <span>6 cột dữ liệu được xuất đúng theo yêu cầu; cột thao tác không có trong file Excel.</span>
+          <button id="clearRows" class="text-button" type="button" disabled>Xóa toàn bộ bảng</button>
+        </div>
+      </section>
+
+      <details class="ocr-log" id="ocrLog" hidden>
+        <summary>Xem chữ OCR đã đọc được (để đối chiếu khi thiếu thửa)</summary>
+        <pre id="ocrText"></pre>
+      </details>
+      <p class="footer-note">Phiên bản thử nghiệm phục vụ hỗ trợ nhập liệu. Kết quả OCR không thay thế bản đồ địa chính, trích đo, trích lục hoặc hồ sơ gốc đã được kiểm tra.</p>
+    </main>
+  </body>
+</html>

@@ -26,6 +26,13 @@ let taskUnitDashboardCharts = {
 // 1. KHỞI TẠO TẤT CẢ CÁC SỰ KIỆN KHI TRANG TẢI XONG
 // =================================================================
 document.addEventListener("DOMContentLoaded", () => {
+  const yearSelect = document.getElementById("kn-year");
+  if (yearSelect) {
+    const year = new Intl.DateTimeFormat("en-US", {year:"numeric", timeZone:"Asia/Ho_Chi_Minh"}).format(new Date());
+    yearSelect.value = Number(year) >= 2027 ? "2027" : "2026";
+    yearSelect.onchange = () => renderKetNapDashboard(knSnapshot);
+    renderKetNapDashboard(null);
+  }
   initMap();
   loadDangBoList();
   fetchStatistics();
@@ -440,8 +447,11 @@ function loadDangBoList() {
 }
 
 // 4. ĐỌC DỮ LIỆU TỪ FIREBASE & CẬP NHẬT DASHBOARD
+let statisticsListener = null;
 function fetchStatistics(selectedKey = "ALL") {
-  dangBoRef.on("value", (snapshot) => {
+  // Chỉ thay listener thống kê, giữ nguyên các listener khác của dang_bo.
+  if (statisticsListener) dangBoRef.off("value", statisticsListener);
+  statisticsListener = dangBoRef.on("value", (snapshot) => {
     try {
       fullDataList = [];
 
@@ -462,7 +472,7 @@ function fetchStatistics(selectedKey = "ALL") {
 
       let provincialRecord = null;
 
-      if (!snapshot.exists()) return;
+      if (!snapshot.exists()) return renderKetNapDashboard(snapshot);
 
       snapshot.forEach((childSnapshot) => {
         const data = childSnapshot.val() || {};
@@ -1128,8 +1138,13 @@ function renderTcDangVienCharts(ageData = [0, 0, 0, 0]) {
 }
 
 // 10. TÍNH TOÁN VÀ RENDER DASHBOARD KẾT NẠP ĐẢNG VIÊN
+// Đổi năm chỉ vẽ lại từ dữ liệu hiện có, không đăng ký thêm Firebase listener.
+let knSnapshot = null;
 function renderKetNapDashboard(snapshot) {
-  if (!snapshot || !snapshot.exists()) return;
+  knSnapshot = snapshot;
+  const year = document.getElementById("kn-year")?.value || "2026";
+  document.querySelectorAll("[data-kn-year]").forEach(el => el.textContent = year);
+  let reported = 0, units = 0, dvUnits = 0, allUnits = 0;
 
   const selectDangBo = document.getElementById("select-dangbo");
   const selectedKey = selectDangBo ? selectDangBo.value : "ALL";
@@ -1164,12 +1179,20 @@ function renderKetNapDashboard(snapshot) {
   if (tbody) tbody.innerHTML = "";
   let index = 1;
 
-  snapshot.forEach((child) => {
+  snapshot?.forEach((child) => {
     const key = child.key;
     if (key === "tinh_thai_nguyen") return;
 
-    const d = child.val() || {};
-    const ten = d.ten || `Đảng bộ ${key}`;
+    const unit = child.val() || {};
+    const d = year === "2026" ? unit : (unit.ketNapTheoNam?.[year] || {});
+    const hasData = d.chiTieuKetNap != null || d.daKetNap != null;
+    allUnits++;
+    if (d.tongDangVien != null) dvUnits++;
+    if (selectedKey === "ALL" || selectedKey === key) {
+      units++;
+      if (hasData) reported++;
+    }
+    const ten = unit.ten || `Đảng bộ ${key}`;
 
     const ct = Number(d.chiTieuKetNap || 0);
     const kn = Number(d.daKetNap || 0);
@@ -1205,12 +1228,12 @@ function renderKetNapDashboard(snapshot) {
       sumDtts += dtts;
       sumTonGiao += tonGiao;
 
-      if (d.updatedAt) {
+      if (hasData && d.updatedAt) {
         const ts =
           typeof d.updatedAt === "number"
             ? d.updatedAt
             : new Date(d.updatedAt).getTime();
-        if (!isNaN(ts) && ts > maxTimestamp) {
+        if (Number.isFinite(new Date(ts).getTime()) && ts > maxTimestamp) {
           maxTimestamp = ts;
         }
       }
@@ -1242,26 +1265,28 @@ function renderKetNapDashboard(snapshot) {
         <td style="${cellStyle} text-align: right;">${htx.toLocaleString()}</td>
         <td style="${cellStyle} text-align: right;">${dtts.toLocaleString()}</td>
       `;
+      if (!hasData) {
+        while (tr.cells.length > 2) tr.deleteCell(2);
+        const empty = tr.insertCell();
+        empty.colSpan = 12;
+        empty.textContent = "Chưa cập nhật";
+      }
       tbody.appendChild(tr);
     }
   });
 
-  if (maxTimestamp > 0) {
-    const dateObj = new Date(maxTimestamp);
-    const day = String(dateObj.getDate()).padStart(2, "0");
-    const month = String(dateObj.getMonth() + 1).padStart(2, "0");
-    const year = dateObj.getFullYear();
-    const formattedDate = `${day}/${month}/${year}`;
-
-    const elDateDisplay = document.getElementById("kn-date-display");
-    if (elDateDisplay) {
-      elDateDisplay.textContent = formattedDate;
-    }
-  }
+  document.getElementById("kn-date-display").textContent = maxTimestamp
+    ? new Date(maxTimestamp).toLocaleDateString("vi-VN", {timeZone:"Asia/Ho_Chi_Minh", day:"2-digit", month:"2-digit", year:"numeric"})
+    : "—";
+  document.getElementById("kn-status").textContent = !snapshot ? "Đang tải số liệu…"
+    : !reported ? "Chưa cập nhật số liệu kết nạp năm " + year
+    : `Đã cập nhật ${reported}/${units} Đảng bộ`;
+  document.getElementById("kn-total-note").textContent = year === "2026"
+    ? "toàn tỉnh · số liệu chung" : `toàn tỉnh · ${dvUnits}/${allUnits} Đảng bộ`;
 
   if (document.getElementById("kn-val-tong-dv")) {
     document.getElementById("kn-val-tong-dv").textContent =
-      provinceTotalDV.toLocaleString();
+      dvUnits ? provinceTotalDV.toLocaleString() : "—";
   }
 
   const conLai = sumChiTieu - sumDaKetNap;
@@ -1294,7 +1319,7 @@ function renderKetNapDashboard(snapshot) {
     doanhNghiep: 350,
     doanhNghiepNgoaiNN: 200,
   };
-  const isProvinceView = selectedKey === "ALL";
+  const isProvinceView = selectedKey === "ALL" && year === "2026" && reported > 0;
   const formatTargetLine = (actual, target) => {
     const pct = target > 0 ? (actual / target) * 100 : 0;
     return `Chỉ tiêu ${target.toLocaleString()} · Đạt ${actual.toLocaleString()}/${target.toLocaleString()} (${pct.toLocaleString("vi-VN", { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%)`;
@@ -1347,6 +1372,13 @@ function renderKetNapDashboard(snapshot) {
     document.getElementById("kn-val-dtts").textContent =
       sumDtts.toLocaleString();
 
+  if (!reported) {
+    document.querySelectorAll('#tc-home-ketnap [id^="kn-val-"]:not(#kn-val-tong-dv), #kn-chart-center-pct, #kn-text-ratio, #kn-text-sub-dn')
+      .forEach(el => el.textContent = "—");
+    knDoughnutChartInstance?.destroy();
+    knDoughnutChartInstance = null;
+    return;
+  }
   renderKnDoughnutChart(sumDaKetNap, conLai > 0 ? conLai : 0);
 }
 

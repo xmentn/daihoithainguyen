@@ -158,6 +158,12 @@ function initNoiBoSubTabs() {
 // 3. XÁC THỰC VÀ PHÂN QUYỀN TÀI KHOẢN
 // =================================================================
 firebase.auth().onAuthStateChanged((user) => {
+  currentRole = "nhap_lieu";
+  const knYear = document.getElementById("kn-entry-year");
+  if (knYear) {
+    knYear.value = "";
+    knYear.dispatchEvent(new Event("change"));
+  }
   if (user) {
     // CHẶN NGAY theo email: btc.tn@gmail.com không bao giờ được ở lại admin.html.
     // Dùng replace để bấm Back cũng không quay lại trang quản trị vừa bị chặn.
@@ -409,6 +415,8 @@ function enableSelect2Search() {
       $(id)
         .off("select2:select select2:clear")
         .on("select2:select select2:clear", function (e) {
+          // Select2 đã gửi change qua jQuery cho biểu mẫu kết nạp.
+          if (id === "#select-dangbo-ketnap") return;
           const event = new Event("change", { bubbles: true });
           this.dispatchEvent(event);
         });
@@ -723,6 +731,30 @@ if (formTcDang) {
 // =================================================================
 // 7.1 XỬ LÝ KẾT NẠP ĐẢNG VIÊN (TỰ ĐỘNG TÍNH TOÁN & LƯU FORM)
 // =================================================================
+// Dữ liệu cũ nằm trực tiếp tại Đảng bộ. Không đọc bù từ năm khác.
+let knAdminSnapshot = null;
+let knBusy = false;
+const knYearInput = document.getElementById("kn-entry-year");
+function entryYear() {
+  return ["2026", "2027"].includes(knYearInput.value) ? knYearInput.value : "";
+}
+function knRecord(unit, year) {
+  return year === "2026" ? unit : unit?.ketNapTheoNam?.[year];
+}
+function knPath(id, year) {
+  if (!year || year !== entryYear() || !knAdminSnapshot?.hasChild(id) || /[.#$\[\]\/]/.test(id))
+    throw new Error("Đơn vị hoặc năm không hợp lệ");
+  return year === "2026" ? id : id + "/ketNapTheoNam/" + year;
+}
+function knReady() {
+  return currentRole === "admin" && firebase.auth().currentUser && entryYear() && knAdminSnapshot && !knBusy;
+}
+function lockKn(busy) {
+  knBusy = busy;
+  knYearInput.disabled = busy;
+  document.getElementById("kn-fields").disabled = !knReady();
+  $("#select-dangbo-ketnap").prop("disabled", !knReady());
+}
 function initKetNapEvents() {
   const formKetNap = document.getElementById("form-ketnap");
   const selectKetNap = $("#select-dangbo-ketnap");
@@ -767,46 +799,73 @@ function initKetNapEvents() {
   }
 
   // HÀM TỰ ĐỘNG NẠP DỮ LIỆU ĐÃ CÓ VÀO FORM
+  const note = document.getElementById("kn-entry-status");
+  const dvInput = document.getElementById("kn-dv");
+  let dirty = false, loadedId = "", loadedYear = "", loadedStamp;
+  formKetNap.addEventListener("input", e => {
+    if (e.target.tagName === "INPUT") dirty = true;
+  });
+  function discardChanges() {
+    return !dirty || confirm("Bỏ thay đổi chưa lưu của năm " + loadedYear + "?");
+  }
   window.loadKetNapDataToForm = function (id) {
-    if (!id) {
-      if (formKetNap) formKetNap.reset();
-      calcTyLe();
-      calcHSSV();
-      calcDN();
+    loadedYear = entryYear();
+    loadedId = id || "";
+    dirty = false;
+    const record = id && loadedYear ? knRecord(knAdminSnapshot?.child(id).val(), loadedYear) : null;
+    loadedStamp = record?.updatedAt;
+    const d = record || {};
+    const exists = d.chiTieuKetNap != null || d.daKetNap != null;
+    note.textContent = !loadedYear ? "Chọn năm để mở biểu mẫu, nhập Excel và xem bảng chi tiết."
+      : "Năm " + loadedYear + (loadedYear === "2026" ? " · Dữ liệu cũ. Excel cập nhật cả tổng số đảng viên dùng chung." : " · Số liệu lưu riêng theo năm.")
+        + (id ? (exists ? " Đã có số liệu." : " Chưa cập nhật.") : "");
+    document.getElementById("kn-dv-label").hidden = loadedYear !== "2027";
+    dvInput.value = loadedYear === "2027" ? d.tongDangVien ?? "" : "";
+    if (document.getElementById("ketnap-chi-tieu"))
+      document.getElementById("ketnap-chi-tieu").value =
+        d.chiTieuKetNap || 0;
+    if (document.getElementById("ketnap-tong-so"))
+      document.getElementById("ketnap-tong-so").value = d.daKetNap || 0;
+    if (document.getElementById("ketnap-hoc-sinh"))
+      document.getElementById("ketnap-hoc-sinh").value = d.hocSinh || 0;
+    if (document.getElementById("ketnap-sinh-vien"))
+      document.getElementById("ketnap-sinh-vien").value = d.sinhVien || 0;
+    if (document.getElementById("ketnap-dn-nha-nuoc"))
+      document.getElementById("ketnap-dn-nha-nuoc").value =
+        d.dnNhaNuoc || 0;
+    if (document.getElementById("ketnap-dn-ngoai-nn"))
+      document.getElementById("ketnap-dn-ngoai-nn").value =
+        d.dnNgoaiNN || 0;
+    if (document.getElementById("ketnap-nld-kdc"))
+      document.getElementById("ketnap-nld-kdc").value = d.nldKdc || 0;
+    if (document.getElementById("ketnap-htx"))
+      document.getElementById("ketnap-htx").value = d.htx || 0;
+    if (document.getElementById("ketnap-dtts"))
+      document.getElementById("ketnap-dtts").value = d.dtts || 0;
+    if (!exists) {
+      document.getElementById("ketnap-chi-tieu").value = "";
+      document.getElementById("ketnap-tong-so").value = "";
+    }
+    calcTyLe();
+    calcHSSV();
+    calcDN();
+  };
+  function resetEntry() {
+    formKetNap.reset();
+    selectKetNap.val("").trigger("change.select2");
+    window.loadKetNapDataToForm("");
+  }
+  knYearInput.value = "";
+  knYearInput.onchange = () => {
+    if (currentRole === "admin" && !discardChanges()) {
+      knYearInput.value = loadedYear;
       return;
     }
-
-    dangBoRef.child(id).once("value", (snapshot) => {
-      if (snapshot.exists()) {
-        const d = snapshot.val();
-        if (document.getElementById("ketnap-chi-tieu"))
-          document.getElementById("ketnap-chi-tieu").value =
-            d.chiTieuKetNap || 0;
-        if (document.getElementById("ketnap-tong-so"))
-          document.getElementById("ketnap-tong-so").value = d.daKetNap || 0;
-        if (document.getElementById("ketnap-hoc-sinh"))
-          document.getElementById("ketnap-hoc-sinh").value = d.hocSinh || 0;
-        if (document.getElementById("ketnap-sinh-vien"))
-          document.getElementById("ketnap-sinh-vien").value = d.sinhVien || 0;
-        if (document.getElementById("ketnap-dn-nha-nuoc"))
-          document.getElementById("ketnap-dn-nha-nuoc").value =
-            d.dnNhaNuoc || 0;
-        if (document.getElementById("ketnap-dn-ngoai-nn"))
-          document.getElementById("ketnap-dn-ngoai-nn").value =
-            d.dnNgoaiNN || 0;
-        if (document.getElementById("ketnap-nld-kdc"))
-          document.getElementById("ketnap-nld-kdc").value = d.nldKdc || 0;
-        if (document.getElementById("ketnap-htx"))
-          document.getElementById("ketnap-htx").value = d.htx || 0;
-        if (document.getElementById("ketnap-dtts"))
-          document.getElementById("ketnap-dtts").value = d.dtts || 0;
-
-        calcTyLe();
-        calcHSSV();
-        calcDN();
-      }
-    });
+    resetEntry();
+    lockKn(knBusy);
+    renderKnAdmin();
   };
+  knYearInput.onchange();
 
   document
     .getElementById("ketnap-chi-tieu")
@@ -826,15 +885,21 @@ function initKetNapEvents() {
   // ĐĂNG KÝ SỰ KIỆN BẰNG JQUERY CHO SELECT2
   if (selectKetNap.length) {
     selectKetNap.off("change").on("change", (e) => {
+      if (knBusy || !discardChanges()) {
+        selectKetNap.val(loadedId).trigger("change.select2");
+        return;
+      }
       window.loadKetNapDataToForm(e.target.value);
     });
   }
 
   if (formKetNap) {
-    formKetNap.addEventListener("submit", (e) => {
+    formKetNap.addEventListener("submit", async (e) => {
       e.preventDefault();
 
       const id = selectKetNap.val();
+      const year = entryYear();
+      if (!knReady() || year !== loadedYear || id !== loadedId) return;
       if (!id) {
         Swal.fire({
           icon: "warning",
@@ -866,30 +931,37 @@ function initKetNapEvents() {
         updatedAt: firebase.database.ServerValue.TIMESTAMP,
       };
 
-      dangBoRef
-        .child(id)
-        .update(saveData)
-        .then(() => {
-          Swal.fire({
-            icon: "success",
-            title: "Đã lưu thành công",
-            text: `Đã cập nhật chi tiết số liệu kết nạp thành công!`,
-            timer: 1500,
-            showConfirmButton: false,
-          });
+      if (year === "2027" && dvInput.value !== "") saveData.tongDangVien = Number(dvInput.value);
+      lockKn(true);
+      try {
+        const answer = await Swal.fire({
+          title: "Lưu số liệu kết nạp năm " + year + "?",
+          text: `${dangBoCache[id] || id} · Chỉ tiêu ${saveData.chiTieuKetNap} · Đã kết nạp ${saveData.daKetNap}`,
+          showCancelButton: true, confirmButtonText: "Lưu năm " + year, cancelButtonText: "Hủy"
         });
+        if (!answer.isConfirmed || currentRole !== "admin" || entryYear() !== year) return;
+        const ref = dangBoRef.child(knPath(id, year));
+        const latest = await ref.once("value");
+        if (latest.val()?.updatedAt !== loadedStamp) {
+          return Swal.fire("Dữ liệu đã thay đổi", "Chọn lại Đảng bộ để kiểm tra trước khi lưu.", "warning");
+        }
+        if (currentRole !== "admin" || entryYear() !== year) return;
+        await ref.update(saveData);
+        if (entryYear() === year) window.loadKetNapDataToForm(id);
+        Swal.fire("Đã lưu năm " + year, dangBoCache[id] || id, "success");
+      } catch {
+        Swal.fire("Không lưu được năm " + year, "Kiểm tra kết nối và quyền ghi Firebase.", "error");
+      } finally {
+        lockKn(false);
+      }
     });
   }
-
-  const btnResetKetNap = document.querySelector(".btn-reset-form-ketnap");
-  if (btnResetKetNap) {
-    btnResetKetNap.addEventListener("click", () => {
-      if (formKetNap) formKetNap.reset();
-      calcTyLe();
-      calcHSSV();
-      calcDN();
-    });
-  }
+  document.querySelector(".btn-reset-form-ketnap")?.addEventListener("click", () => {
+    if (discardChanges()) resetEntry();
+  });
+  document.getElementById("kn-import").onclick = () => {
+    if (knReady() && discardChanges()) document.getElementById("excel-import-input").click();
+  };
 }
 
 // Nút làm lại form chung
@@ -903,19 +975,19 @@ document.querySelectorAll(".btn-reset-form").forEach((btn) => {
 // =================================================================
 // 8. ĐỌC REALTIME & NẠP SỐ LIỆU VÀO TẤT CẢ CÁC BẢNG
 // =================================================================
+let progressListener = null;
 function loadProgressTables() {
   const tbodySoHoa = document.getElementById("table-sohoa-body");
   const tbodyTcDang = document.getElementById("table-tcdang-body");
-  const tbodyKetNap = document.getElementById("table-ketnap-body");
-
-  dangBoRef.on("value", (snapshot) => {
+  if (progressListener) dangBoRef.off("value", progressListener);
+  progressListener = dangBoRef.on("value", (snapshot) => {
     if (tbodySoHoa) tbodySoHoa.innerHTML = "";
     if (tbodyTcDang) tbodyTcDang.innerHTML = "";
-    if (tbodyKetNap) tbodyKetNap.innerHTML = "";
+    knAdminSnapshot = snapshot;
+    lockKn(knBusy);
+    renderKnAdmin();
 
     if (!snapshot.exists()) return;
-
-    let indexKetNap = 1;
 
     snapshot.forEach((child) => {
       const key = child.key;
@@ -958,7 +1030,23 @@ function loadProgressTables() {
         tbodyTcDang.appendChild(tr2);
       }
 
-      if (tbodyKetNap) {
+    });
+  });
+}
+
+function renderKnAdmin() {
+  const tbodyKetNap = document.getElementById("table-ketnap-body");
+  const year = entryYear();
+  document.getElementById("kn-table-year").textContent = year;
+  tbodyKetNap.innerHTML = "";
+  if (!year || !knAdminSnapshot) return;
+  let indexKetNap = 1;
+  knAdminSnapshot.forEach(child => {
+      const key = child.key;
+      const unit = child.val();
+      const ten = unit.ten || `Đảng bộ ${key}`;
+      const data = knRecord(unit, year) || {};
+      {
         const chiTieu = Number(data.chiTieuKetNap || 0);
         const daKetNap = Number(data.daKetNap || 0);
         const pct =
@@ -980,13 +1068,20 @@ function loadProgressTables() {
           <td style="text-align: right">${Number(data.nldKdc || 0).toLocaleString()}</td>
           <td style="text-align: right">${Number(data.htx || 0).toLocaleString()}</td>
           <td style="text-align: right">${Number(data.dtts || 0).toLocaleString()}</td>
+          <td style="text-align:center">${data.tonGiao ?? "—"}</td>
           <td style="text-align: center;">
             <button class="btn btn-primary" style="padding: 3px 6px; font-size: 11px; background-color: #0284c7;" onclick="editKetNapFull('${key}')">Sửa</button>
           </td>
         `;
+        if (data.chiTieuKetNap == null && data.daKetNap == null) {
+          while (tr3.cells.length > 3) tr3.deleteCell(2);
+          const empty = tr3.insertCell(2);
+          empty.colSpan = 13;
+          empty.textContent = "Chưa cập nhật";
+          tr3.querySelector("button").textContent = "Nhập";
+        }
         tbodyKetNap.appendChild(tr3);
       }
-    });
   });
 }
 
@@ -1052,12 +1147,8 @@ window.editTcDang = function (
 };
 
 window.editKetNapFull = function (id) {
+  if (!knReady()) return;
   $("#select-dangbo-ketnap").val(id).trigger("change");
-
-  if (typeof window.loadKetNapDataToForm === "function") {
-    window.loadKetNapDataToForm(id);
-  }
-
   document
     .getElementById("form-ketnap")
     ?.scrollIntoView({ behavior: "smooth" });
@@ -1846,24 +1937,32 @@ function initExcelImportExport() {
       const file = e.target.files[0];
       if (!file) return;
 
+      excelImportInput.value = "";
+      if (!knReady()) return;
+      const year = entryYear();
+      lockKn(true);
       const reader = new FileReader();
-      reader.onload = function (evt) {
+      reader.onerror = () => {
+        lockKn(false);
+        Swal.fire("Lỗi đọc tệp", "Vui lòng chọn lại tệp Excel.", "error");
+      };
+      reader.onload = async function (evt) {
         try {
-          const data = new Uint8Array(evt.target.result);
-          const workbook = XLSX.read(data, { type: "array" });
-          const firstSheetName = workbook.SheetNames[0];
-          const worksheet = workbook.Sheets[firstSheetName];
-
-          const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
-
-          let updatePromises = [];
-          let successCount = 0;
-
-          const parseNum = (val) => {
-            const n = Number(val);
-            return isNaN(n) ? 0 : Math.max(0, Math.round(n));
+          const workbook = XLSX.read(new Uint8Array(evt.target.result), { type:"array" });
+          const rows = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], {header:1});
+          const header = rows.slice(0,7).flat().join(" ");
+          const years = [...header.matchAll(/năm\s*[:\-]?\s*(20\d{2})\b/gi)].map(m => m[1]);
+          if (years.length && !years.includes(year))
+            throw new Error("Năm trong tiêu đề Excel khác năm đã chọn.");
+          // Kiểm tra toàn bộ tệp trước khi cập nhật nguyên tử từng trường.
+          const updates = {};
+          const seen = new Set();
+          let line;
+          const parseNum = val => {
+            const n = Number(val ?? 0);
+            if (!Number.isFinite(n) || n < 0) throw new Error("Số liệu không hợp lệ tại dòng " + line);
+            return Math.round(n);
           };
-
           for (let i = 7; i < rows.length; i++) {
             const row = rows[i];
             if (!row || row.length < 2) continue;
@@ -1877,8 +1976,14 @@ function initExcelImportExport() {
             )
               continue;
 
+            line = i + 1;
+            if (!row.slice(3,16).some(v => String(v ?? "").trim())) continue;
+            if (seen.has(maDB) || /[.#$\[\]\/]/.test(maDB) || !knAdminSnapshot.hasChild(maDB))
+              throw new Error("Mã Đảng bộ trùng hoặc không tồn tại tại dòng " + line);
+            seen.add(maDB);
+            if ([4,5].some(k => !String(row[k] ?? "").trim()))
+              throw new Error("Thiếu chỉ tiêu hoặc số kết nạp tại dòng " + line + ". Nếu bằng 0, hãy nhập 0.");
             const updateData = {
-              tongDangVien: parseNum(row[3]),
               chiTieuKetNap: parseNum(row[4]),
               daKetNap: parseNum(row[5]),
               tongHSSV: parseNum(row[7]),
@@ -1893,31 +1998,28 @@ function initExcelImportExport() {
               updatedAt: firebase.database.ServerValue.TIMESTAMP,
             };
 
-            const p = dangBoRef
-              .child(maDB)
-              .update(updateData)
-              .then(() => {
-                successCount++;
-              });
-
-            updatePromises.push(p);
+            if (String(row[3] ?? "").trim()) updateData.tongDangVien = parseNum(row[3]);
+            const path = knPath(maDB, year);
+            for (const [field, value] of Object.entries(updateData)) updates[path + "/" + field] = value;
           }
-
-          Promise.all(updatePromises).then(() => {
-            Swal.fire({
-              icon: "success",
-              title: "Nhập dữ liệu thành công!",
-              text: `Đã cập nhật dữ liệu Kết nạp cho ${successCount} Đảng bộ theo Mã ĐB.`,
-            });
-            excelImportInput.value = "";
+          if (!seen.size) throw new Error("Không có dòng dữ liệu hợp lệ từ dòng 8.");
+          const answer = await Swal.fire({
+            title: "Nhập Excel năm " + year + "?",
+            text: file.name + " · " + seen.size + " Đảng bộ. Các số liệu kết nạp cùng năm sẽ được ghi đè. " +
+              (year === "2026" ? "Cột D cập nhật tổng số đảng viên dùng chung." : "Cột D chỉ lưu trong năm 2027."),
+            showCancelButton:true, confirmButtonText:"Nhập năm " + year, cancelButtonText:"Hủy"
           });
+          if (!answer.isConfirmed || currentRole !== "admin" || year !== entryYear()) return;
+          await dangBoRef.update(updates);
+          if (year === entryYear()) {
+            $("#select-dangbo-ketnap").val("").trigger("change.select2");
+            window.loadKetNapDataToForm("");
+          }
+          Swal.fire("Đã nhập năm " + year, seen.size + " Đảng bộ", "success");
         } catch (error) {
-          console.error(error);
-          Swal.fire(
-            "Lỗi",
-            "Không thể đọc file Excel. Vui lòng kiểm tra lại cấu trúc file!",
-            "error",
-          );
+          Swal.fire("Không nhập được năm " + year, error.code ? "Kiểm tra quyền ghi Firebase và kết nối." : error.message, "error");
+        } finally {
+          lockKn(false);
         }
       };
       reader.readAsArrayBuffer(file);

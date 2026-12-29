@@ -167,6 +167,27 @@
         box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1) !important;
       }
     </style>
+    <style>
+      #form-ketnap .form-group {
+        min-width: 0;
+      }
+      #form-ketnap input {
+        max-width: 100%;
+        box-sizing: border-box;
+      }
+      #kn-fields:disabled {
+        opacity: 0.65;
+        pointer-events: none;
+      }
+      @media (max-width: 800px) {
+        #form-ketnap div[style*="grid"] {
+          grid-template-columns: minmax(0, 1fr) !important;
+        }
+        #form-ketnap div[style*="flex"] {
+          flex-wrap: wrap;
+        }
+      }
+    </style>
   </head>
   <body>
     <!-- Banner -->
@@ -205,7 +226,11 @@
     </div>
 
     <!-- MAIN ADMIN -->
-    <main id="admin-section" class="container admin-panel" style="display: none">
+    <main
+      id="admin-section"
+      class="container admin-panel"
+      style="display: none"
+    >
       <!-- Header -->
       <div class="header-admin">
         <div>
@@ -696,261 +721,304 @@
               <i class="fa-solid fa-user-plus"></i> Cập nhật chi tiết Số liệu
               Kết nạp Đảng viên mới
             </h3>
-            <div>
-              <input
-                type="file"
-                id="excel-import-input"
-                accept=".xlsx, .xls"
-                style="display: none"
-              />
-              <button
-                type="button"
-                class="btn btn-success"
-                onclick="document.getElementById('excel-import-input').click()"
-                style="background-color: #16a34a; color: white"
+            <div class="form-group" style="max-width: 320px; margin: 12px 0">
+              <label
+                for="kn-entry-year"
+                style="color: #991b1b; font-weight: bold"
+                >Năm nhập liệu (bắt buộc)</label
               >
-                <i class="fa-solid fa-file-import"></i> Nhập dữ liệu từ Excel
-              </button>
+              <select id="kn-entry-year" autocomplete="off" required>
+                <option value="">— Chọn năm trước khi nhập —</option>
+                <option>2027</option>
+                <option>2028</option>
+              </select>
             </div>
-            <hr style="margin: 12px 0; border: 0; border-top: 1px solid #eee" />
-
-            <form
-              id="form-ketnap"
-              style="display: flex; flex-direction: column; gap: 15px"
+            <p
+              id="kn-entry-status"
+              role="status"
+              style="color: #991b1b; margin-bottom: 12px"
+            ></p>
+            <fieldset
+              id="kn-fields"
+              disabled
+              style="border: 0; margin: 0; padding: 0; min-width: 0"
             >
-              <div
-                style="
-                  display: grid;
-                  grid-template-columns: 2fr 1fr 1fr 1fr;
-                  gap: 15px;
-                "
-              >
-                <div class="form-group">
-                  <label for="select-dangbo-ketnap">Chọn Đảng bộ:</label>
-                  <select id="select-dangbo-ketnap" required>
-                    <option value="">-- Chọn một Đảng bộ trực thuộc --</option>
-                  </select>
-                </div>
-                <div class="form-group">
-                  <label style="font-weight: bold; color: #1e293b"
-                    >Chỉ tiêu giao:</label
-                  >
-                  <input
-                    type="number"
-                    id="ketnap-chi-tieu"
-                    min="0"
-                    value="0"
-                    required
-                  />
-                </div>
-                <div class="form-group">
-                  <label style="font-weight: bold; color: #0056b3"
-                    >Tổng số kết nạp:</label
-                  >
-                  <input
-                    type="number"
-                    id="ketnap-tong-so"
-                    min="0"
-                    value="0"
-                    required
-                  />
-                </div>
-                <div class="form-group">
-                  <label style="font-weight: bold; color: #dc2626"
-                    >Tỷ lệ đạt (%):</label
-                  >
-                  <input
-                    type="text"
-                    id="ketnap-ty-le"
-                    value="0.00%"
-                    disabled
-                    style="
-                      background: #f1f5f9;
-                      font-weight: bold;
-                      color: #dc2626;
-                      text-align: center;
-                    "
-                  />
-                </div>
-              </div>
-
-              <div
-                style="
-                  background: #f8fafc;
-                  padding: 12px 15px;
-                  border-radius: 6px;
-                  border: 1px solid #cbd5e1;
-                "
-              >
-                <span
-                  style="
-                    font-size: 13px;
-                    font-weight: bold;
-                    color: #0284c7;
-                    display: block;
-                    margin-bottom: 10px;
-                  "
+              <div>
+                <input
+                  type="file"
+                  id="excel-import-input"
+                  accept=".xlsx, .xls"
+                  style="display: none"
+                />
+                <button
+                  type="button"
+                  class="btn btn-success"
+                  id="kn-import"
+                  style="background-color: #16a34a; color: white"
                 >
-                  <i class="fa-solid fa-graduation-cap"></i> KHỐI HỌC SINH -
-                  SINH VIÊN:
-                </span>
+                  <i class="fa-solid fa-file-import"></i> Nhập dữ liệu từ Excel
+                </button>
+              </div>
+              <hr
+                style="margin: 12px 0; border: 0; border-top: 1px solid #eee"
+              />
+
+              <form
+                id="form-ketnap"
+                autocomplete="off"
+                style="display: flex; flex-direction: column; gap: 15px"
+              >
+                <label id="kn-dv-label" hidden
+                  >Tổng số đảng viên của đơn vị trong năm (nếu có)
+                  <input
+                    id="kn-dv"
+                    type="number"
+                    min="0"
+                    placeholder="Chưa cập nhật"
+                    style="padding: 8px; max-width: 100%"
+                  />
+                </label>
                 <div
                   style="
                     display: grid;
-                    grid-template-columns: 1fr 1fr 1fr;
+                    grid-template-columns: 2fr 1fr 1fr 1fr;
                     gap: 15px;
                   "
                 >
                   <div class="form-group">
-                    <label style="font-weight: bold; color: #0284c7"
-                      >Tổng số HSSV (Tự động):</label
+                    <label for="select-dangbo-ketnap">Chọn Đảng bộ:</label>
+                    <select id="select-dangbo-ketnap" required>
+                      <option value="">
+                        -- Chọn một Đảng bộ trực thuộc --
+                      </option>
+                    </select>
+                  </div>
+                  <div class="form-group">
+                    <label style="font-weight: bold; color: #1e293b"
+                      >Chỉ tiêu giao:</label
                     >
                     <input
                       type="number"
-                      id="ketnap-tong-hssv"
+                      id="ketnap-chi-tieu"
+                      min="0"
                       value="0"
+                      required
+                    />
+                  </div>
+                  <div class="form-group">
+                    <label style="font-weight: bold; color: #0056b3"
+                      >Tổng số kết nạp:</label
+                    >
+                    <input
+                      type="number"
+                      id="ketnap-tong-so"
+                      min="0"
+                      value="0"
+                      required
+                    />
+                  </div>
+                  <div class="form-group">
+                    <label style="font-weight: bold; color: #dc2626"
+                      >Tỷ lệ đạt (%):</label
+                    >
+                    <input
+                      type="text"
+                      id="ketnap-ty-le"
+                      value="0.00%"
                       disabled
-                      style="background: #e0f2fe; font-weight: bold"
-                    />
-                  </div>
-                  <div class="form-group">
-                    <label>Học sinh:</label>
-                    <input
-                      type="number"
-                      id="ketnap-hoc-sinh"
-                      min="0"
-                      value="0"
-                      class="input-calc-hssv"
-                    />
-                  </div>
-                  <div class="form-group">
-                    <label>Sinh viên:</label>
-                    <input
-                      type="number"
-                      id="ketnap-sinh-vien"
-                      min="0"
-                      value="0"
-                      class="input-calc-hssv"
+                      style="
+                        background: #f1f5f9;
+                        font-weight: bold;
+                        color: #dc2626;
+                        text-align: center;
+                      "
                     />
                   </div>
                 </div>
-              </div>
 
-              <div
-                style="
-                  background: #f8fafc;
-                  padding: 12px 15px;
-                  border-radius: 6px;
-                  border: 1px solid #cbd5e1;
-                "
-              >
-                <span
+                <div
                   style="
-                    font-size: 13px;
-                    font-weight: bold;
-                    color: #16a34a;
-                    display: block;
-                    margin-bottom: 10px;
+                    background: #f8fafc;
+                    padding: 12px 15px;
+                    border-radius: 6px;
+                    border: 1px solid #cbd5e1;
                   "
                 >
-                  <i class="fa-solid fa-building"></i> KHỐI DOANH NGHIỆP, HTX:
-                </span>
+                  <span
+                    style="
+                      font-size: 13px;
+                      font-weight: bold;
+                      color: #0284c7;
+                      display: block;
+                      margin-bottom: 10px;
+                    "
+                  >
+                    <i class="fa-solid fa-graduation-cap"></i> KHỐI HỌC SINH -
+                    SINH VIÊN:
+                  </span>
+                  <div
+                    style="
+                      display: grid;
+                      grid-template-columns: 1fr 1fr 1fr;
+                      gap: 15px;
+                    "
+                  >
+                    <div class="form-group">
+                      <label style="font-weight: bold; color: #0284c7"
+                        >Tổng số HSSV (Tự động):</label
+                      >
+                      <input
+                        type="number"
+                        id="ketnap-tong-hssv"
+                        value="0"
+                        disabled
+                        style="background: #e0f2fe; font-weight: bold"
+                      />
+                    </div>
+                    <div class="form-group">
+                      <label>Học sinh:</label>
+                      <input
+                        type="number"
+                        id="ketnap-hoc-sinh"
+                        min="0"
+                        value="0"
+                        class="input-calc-hssv"
+                      />
+                    </div>
+                    <div class="form-group">
+                      <label>Sinh viên:</label>
+                      <input
+                        type="number"
+                        id="ketnap-sinh-vien"
+                        min="0"
+                        value="0"
+                        class="input-calc-hssv"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  style="
+                    background: #f8fafc;
+                    padding: 12px 15px;
+                    border-radius: 6px;
+                    border: 1px solid #cbd5e1;
+                  "
+                >
+                  <span
+                    style="
+                      font-size: 13px;
+                      font-weight: bold;
+                      color: #16a34a;
+                      display: block;
+                      margin-bottom: 10px;
+                    "
+                  >
+                    <i class="fa-solid fa-building"></i> KHỐI DOANH NGHIỆP, HTX:
+                  </span>
+                  <div
+                    style="
+                      display: grid;
+                      grid-template-columns: repeat(5, 1fr);
+                      gap: 12px;
+                    "
+                  >
+                    <div class="form-group">
+                      <label style="font-weight: bold; color: #16a34a"
+                        >Tổng ĐV DN (Tự động):</label
+                      >
+                      <input
+                        type="number"
+                        id="ketnap-tong-dn"
+                        value="0"
+                        disabled
+                        style="background: #dcfce7; font-weight: bold"
+                      />
+                    </div>
+                    <div class="form-group">
+                      <label>DN KV nhà nước:</label>
+                      <input
+                        type="number"
+                        id="ketnap-dn-nha-nuoc"
+                        min="0"
+                        value="0"
+                        class="input-calc-dn"
+                      />
+                    </div>
+                    <div class="form-group">
+                      <label>DN ngoài nhà nước:</label>
+                      <input
+                        type="number"
+                        id="ketnap-dn-ngoai-nn"
+                        min="0"
+                        value="0"
+                        class="input-calc-dn"
+                      />
+                    </div>
+                    <div class="form-group">
+                      <label>NLĐ ngoài NN tại KDC:</label>
+                      <input
+                        type="number"
+                        id="ketnap-nld-kdc"
+                        min="0"
+                        value="0"
+                        class="input-calc-dn"
+                      />
+                    </div>
+                    <div class="form-group">
+                      <label>Trong các HTX:</label>
+                      <input
+                        type="number"
+                        id="ketnap-htx"
+                        min="0"
+                        value="0"
+                        class="input-calc-dn"
+                      />
+                    </div>
+                  </div>
+                </div>
+
                 <div
                   style="
                     display: grid;
-                    grid-template-columns: repeat(5, 1fr);
-                    gap: 12px;
+                    grid-template-columns: 1fr 1fr;
+                    gap: 15px;
                   "
                 >
                   <div class="form-group">
-                    <label style="font-weight: bold; color: #16a34a"
-                      >Tổng ĐV DN (Tự động):</label
+                    <label
+                      ><i class="fa-solid fa-users"></i> ĐV là người
+                      DTTS:</label
                     >
-                    <input
-                      type="number"
-                      id="ketnap-tong-dn"
-                      value="0"
-                      disabled
-                      style="background: #dcfce7; font-weight: bold"
-                    />
-                  </div>
-                  <div class="form-group">
-                    <label>DN KV nhà nước:</label>
-                    <input
-                      type="number"
-                      id="ketnap-dn-nha-nuoc"
-                      min="0"
-                      value="0"
-                      class="input-calc-dn"
-                    />
-                  </div>
-                  <div class="form-group">
-                    <label>DN ngoài nhà nước:</label>
-                    <input
-                      type="number"
-                      id="ketnap-dn-ngoai-nn"
-                      min="0"
-                      value="0"
-                      class="input-calc-dn"
-                    />
-                  </div>
-                  <div class="form-group">
-                    <label>NLĐ ngoài NN tại KDC:</label>
-                    <input
-                      type="number"
-                      id="ketnap-nld-kdc"
-                      min="0"
-                      value="0"
-                      class="input-calc-dn"
-                    />
-                  </div>
-                  <div class="form-group">
-                    <label>Trong các HTX:</label>
-                    <input
-                      type="number"
-                      id="ketnap-htx"
-                      min="0"
-                      value="0"
-                      class="input-calc-dn"
-                    />
+                    <input type="number" id="ketnap-dtts" min="0" value="0" />
                   </div>
                 </div>
-              </div>
 
-              <div
-                style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px"
-              >
-                <div class="form-group">
-                  <label
-                    ><i class="fa-solid fa-users"></i> ĐV là người DTTS:</label
+                <div style="display: flex; gap: 10px; margin-top: 10px">
+                  <button
+                    type="submit"
+                    class="btn btn-primary"
+                    style="background-color: #0284c7"
                   >
-                  <input type="number" id="ketnap-dtts" min="0" value="0" />
+                    <i class="fa-solid fa-floppy-disk"></i> Lưu toàn bộ Số liệu
+                    Kết nạp
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-secondary btn-reset-form-ketnap"
+                  >
+                    Làm lại
+                  </button>
                 </div>
-              </div>
-
-              <div style="display: flex; gap: 10px; margin-top: 10px">
-                <button
-                  type="submit"
-                  class="btn btn-primary"
-                  style="background-color: #0284c7"
-                >
-                  <i class="fa-solid fa-floppy-disk"></i> Lưu toàn bộ Số liệu
-                  Kết nạp
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-secondary btn-reset-form-ketnap"
-                >
-                  Làm lại
-                </button>
-              </div>
-            </form>
+              </form>
+            </fieldset>
           </section>
 
           <section class="control-panel" style="margin-top: 25px">
             <h3>
               <i class="fa-solid fa-table-list"></i> Bảng tiến độ kết nạp Đảng
-              viên chi tiết
+              viên chi tiết <span id="kn-table-year"></span>
             </h3>
             <div style="overflow-x: auto">
               <table
@@ -1932,7 +2000,8 @@
       <div id="admin-tab-sohoa-canbo" class="admin-tab-content">
         <section class="control-panel">
           <h3 style="color: #0056b3">
-            <i class="fa-solid fa-address-card"></i> Cập nhật số hóa hồ sơ cán bộ
+            <i class="fa-solid fa-address-card"></i> Cập nhật số hóa hồ sơ cán
+            bộ
           </h3>
           <hr style="margin: 12px 0; border: 0; border-top: 1px solid #eee" />
 
@@ -1958,7 +2027,12 @@
 
             <div class="form-group">
               <label for="cb-admin-da-chuan-hoa">Đã chuẩn hóa:</label>
-              <input type="number" id="cb-admin-da-chuan-hoa" min="0" value="0" />
+              <input
+                type="number"
+                id="cb-admin-da-chuan-hoa"
+                min="0"
+                value="0"
+              />
             </div>
 
             <div class="form-group">
@@ -1968,7 +2042,12 @@
 
             <div class="form-group">
               <label for="cb-admin-da-cap-nhat">Đã đưa lên phần mềm:</label>
-              <input type="number" id="cb-admin-da-cap-nhat" min="0" value="0" />
+              <input
+                type="number"
+                id="cb-admin-da-cap-nhat"
+                min="0"
+                value="0"
+              />
             </div>
 
             <div class="form-group">
@@ -1984,7 +2063,11 @@
           </div>
 
           <div style="display: flex; gap: 10px; margin-top: 10px">
-            <button type="button" class="btn btn-primary" id="btn-cap-nhat-sohoa-canbo">
+            <button
+              type="button"
+              class="btn btn-primary"
+              id="btn-cap-nhat-sohoa-canbo"
+            >
               <i class="fa-solid fa-floppy-disk"></i> Cập nhật
             </button>
           </div>
@@ -1992,7 +2075,8 @@
 
         <section class="control-panel" style="margin-top: 25px">
           <h3>
-            <i class="fa-solid fa-table-list"></i> Dữ liệu số hóa hồ sơ cán bộ đã nhập
+            <i class="fa-solid fa-table-list"></i> Dữ liệu số hóa hồ sơ cán bộ
+            đã nhập
           </h3>
           <div style="overflow-x: auto">
             <table class="data-table staff-digitization-admin-table">
@@ -2026,6 +2110,6 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 
     <script src="js/firebase-config.js"></script>
-    <script src="js/admin.js"></script>
+    <script src="js/admin.js?v=kn110"></script>
   </body>
 </html>
